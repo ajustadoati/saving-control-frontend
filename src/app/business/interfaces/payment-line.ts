@@ -4,5 +4,6 @@ export interface PaymentLine {
   defaultPaymentsCount: number;
   totalCost: number;
   reason: string;
+  automaticAdministrativeLine?: boolean;
   automaticSupplyLine?: boolean;
 }

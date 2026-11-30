@@ -20,6 +20,9 @@ import { PaymentLine } from '../interfaces/payment-line';
 import { Supplies } from '../interfaces/supplies';
 import { GLOBAL_SUPPLY_LABEL, SPECIAL_PAYMENT_LABELS, isSupplyPaymentName, mergePaymentOptions } from '../core/constants/payment-catalog';
 import { LubricantService } from '../core/services/lubricant.service';
+import { AdministrativeService } from '../core/services/administrative.service';
+import { AdministrativeSummary } from '../interfaces/administrative-summary';
+import { isAdministrative, synchronizeAdministrative } from './administrative-lines';
 import { LubricantOrder } from '../interfaces/lubricant-order';
 import { buildGlobalSupplyLine, summarizeSupplyDebt } from './financed-supply-lines';
 
@@ -70,7 +73,14 @@ export default class PaymentComponent {
     private suppliesService: SuppliesService,
     private userBalance: UserBalanceService,
     private lubricantService: LubricantService,
+    private administrativeService: AdministrativeService,
   ) {}
+
+  administrative: AdministrativeSummary | null = null;
+  administrativeError = '';
+  isLoadingAdministrative = false;
+  private administrativeRequest = 0;
+  readonly isAdministrative = isAdministrative;
 
   showButtomPrint = false;
   currentDate: Date = new Date();
@@ -116,12 +126,13 @@ export default class PaymentComponent {
       ...this.catalogPaymentTypes,
       ...this.configuredPaymentLines.map(line => line.paymentTitle),
       ...(!this.hasLegacySupplyDefault && this.totalSupplyBalance > 0 ? [GLOBAL_SUPPLY_LABEL] : []),
-    ]);
+    ]).filter(name => !this.administrative?.tracked || !isAdministrative(name) || this.administrative.outstanding > 0);
   }
 
   get canSavePayments(): boolean {
     return !this.isSaving && !this.isLoadingFinancedSupplies && !this.isLoadingDefaultPayments
-      && !this.hasLegacySupplyDefault && !this.financedSupplyError && !this.defaultPaymentsError;
+      && !this.hasLegacySupplyDefault && !this.financedSupplyError && !this.defaultPaymentsError
+      && !this.isLoadingAdministrative && !this.administrativeError;
   }
   location = 'US';
   frequency = 'daily';
@@ -163,6 +174,10 @@ export default class PaymentComponent {
   }
 
   resetData(): void {
+    this.administrativeRequest++;
+    this.administrative = null;
+    this.administrativeError = '';
+    this.isLoadingAdministrative = false;
     this.financedSupplyOrders = [];
     this.supplies = [];
     this.totalSupplyBalance = 0;
@@ -318,6 +333,14 @@ export default class PaymentComponent {
 
   registerPayments(): void {
     if (!this.canSavePayments || !this.validateOtherReasons()) return;
+    const adminLines = this.defaultPayments.filter(line => isAdministrative(line.paymentTitle));
+    if (this.administrative?.tracked && (adminLines.length > 1 || adminLines.some(line =>
+        !Number.isFinite(line.amount) || line.amount <= 0 || line.amount > this.administrative!.outstanding
+        || Math.abs(line.amount * 100 - Math.round(line.amount * 100)) > 1e-7))) {
+      Swal.fire({ icon: 'warning', title: 'Revisa Administrativo',
+        text: 'Usa una sola línea con un monto positivo que no supere la deuda, sin anticipos.' });
+      return;
+    }
     const supplyLines = this.defaultPayments.filter(line => line.paymentTitle === GLOBAL_SUPPLY_LABEL);
     if (supplyLines.length > 1) {
       Swal.fire({ icon: 'warning', title: 'Abono duplicado', text: 'Usa una sola línea de Suministros.' });
@@ -364,6 +387,7 @@ export default class PaymentComponent {
               this.isPrintEnabled = true;
               this.showButtomPrint = true;
               this.loadBalance(false);
+              this.loadAdministrative(false);
               Swal.fire({
                 icon: 'success',
                 title: '¡Pago registrado!',
@@ -402,6 +426,10 @@ export default class PaymentComponent {
   }
 
   private handleAssociateFound(data: any) {
+    this.administrativeRequest++;
+    this.administrative = null;
+    this.administrativeError = '';
+    this.isLoadingAdministrative = false;
     this.financedSupplyOrders = [];
     this.supplies = [];
     this.totalSupplyBalance = 0;
@@ -447,6 +475,7 @@ export default class PaymentComponent {
     });
 
     this.loadBalance(true);
+    this.loadAdministrative();
   }
 
   private isNumericQuery(value: string): boolean {
@@ -686,6 +715,7 @@ export default class PaymentComponent {
     if (this.defaultPayments.length === 0) {
       this.defaultPayments = [this.createPaymentLine('', 0)];
     }
+    this.defaultPayments = synchronizeAdministrative(this.defaultPayments, this.administrative);
     this.syncGlobalSupplyLine();
   }
 
@@ -711,6 +741,34 @@ export default class PaymentComponent {
 
   private findContributionByDescription(paymentTitle: string): { id: number; description: string } | undefined {
     return this.contributions.find((contribution: { description: string }) => contribution.description === paymentTitle);
+  }
+
+  onPaymentDateChange(): void {
+    this.syncGlobalSupplyLine();
+    this.loadAdministrative();
+  }
+
+  loadAdministrative(rebuild = true): void {
+    const userId = this.associateData.id;
+    const request = ++this.administrativeRequest;
+    this.isLoadingAdministrative = true;
+    this.administrativeError = '';
+    this.administrativeService.summary(userId, this.paymentDate).subscribe({
+      next: summary => {
+        if (request !== this.administrativeRequest || !this.associateFound || userId !== this.associateData.id) return;
+        this.administrative = summary;
+        this.isLoadingAdministrative = false;
+        if (rebuild && !this.isLoadingDefaultPayments) {
+          this.defaultPayments = synchronizeAdministrative(this.defaultPayments, summary);
+          this.recalculateTotals();
+        }
+      },
+      error: () => {
+        if (request !== this.administrativeRequest || userId !== this.associateData.id) return;
+        this.isLoadingAdministrative = false;
+        this.administrativeError = 'No se pudo consultar Administrativo. Vuelve a buscar al socio antes de guardar.';
+      },
+    });
   }
 
   syncGlobalSupplyLine(): void {

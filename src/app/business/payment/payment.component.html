@@ -66,8 +66,31 @@
 
     <div *ngIf="paymentsActivated" class="mb-4 mt-8">
       <label for="paymentDate" class="block text-sm font-medium text-gray-700">Fecha del pago:</label>
-      <input [(ngModel)]="paymentDate" (ngModelChange)="syncGlobalSupplyLine()" id="paymentDate" type="date" class="mt-1 p-2 border rounded-md" />
+      <input [(ngModel)]="paymentDate" (ngModelChange)="onPaymentDateChange()" id="paymentDate" type="date" class="mt-1 p-2 border rounded-md" />
     </div>
+    <p *ngIf="isLoadingAdministrative" class="mt-3 text-sm text-gray-600">Consultando Administrativo...</p>
+    <p *ngIf="administrativeError" role="alert" class="mt-3 text-red-600">{{ administrativeError }}</p>
+    <section *ngIf="administrative?.tracked" class="mt-4 rounded border border-gray-200 bg-white p-4">
+      <h2 class="font-semibold">Administrativo semanal</h2>
+      <p class="text-sm">Saldo pendiente: <strong>{{ administrative!.outstanding | currency }}</strong>
+        · Semanas pendientes: {{ administrative!.pendingWeeks }}
+        · De semanas anteriores: {{ administrative!.overdue | currency }}</p>
+      <p class="mt-1 text-xs text-gray-600">Cuota de $1 por miércoles desde {{ administrative!.startDate | date:'dd/MM/yyyy' }}.
+        Consulta al {{ administrative!.asOf | date:'dd/MM/yyyy' }}. Sin pagos anticipados.</p>
+      <details class="mt-2">
+        <summary class="cursor-pointer text-sm font-semibold">Ver semanas</summary>
+        <div class="overflow-x-auto mt-2">
+          <table class="w-full text-sm">
+            <thead><tr><th class="text-left p-2">Miércoles</th><th class="text-right p-2">Pagado</th><th class="text-right p-2">Pendiente</th></tr></thead>
+            <tbody><tr *ngFor="let week of administrative!.weeks" class="border-t">
+              <td class="p-2">{{ week.date | date:'dd/MM/yyyy' }}</td>
+              <td class="p-2 text-right">{{ week.paid | currency }}</td>
+              <td class="p-2 text-right">{{ week.pending | currency }}</td>
+            </tr></tbody>
+          </table>
+        </div>
+      </details>
+    </section>
     <p *ngIf="financedSupplyError" class="mt-3 text-red-600">{{ financedSupplyError }}</p>
     <p *ngIf="defaultPaymentsError" class="mt-3 text-red-600" role="alert">{{ defaultPaymentsError }}</p>
     <div *ngIf="paymentsActivated && hasLegacySupplyDefault" class="my-4 rounded border border-amber-300 bg-amber-50 p-3 text-sm" role="alert">
@@ -92,7 +115,7 @@
           <tr *ngFor="let payment of defaultPayments; let i = index">
             
             <td class="border border-gray-300 px-4 py-2">
-              <select [(ngModel)]="payment.paymentTitle" [disabled]="payment.automaticSupplyLine === true" (change)="onPaymentTypeChange(payment)" class="p-2 rounded border bg-white">
+              <select [(ngModel)]="payment.paymentTitle" [disabled]="payment.automaticSupplyLine === true || payment.automaticAdministrativeLine === true" (change)="onPaymentTypeChange(payment)" class="p-2 rounded border bg-white">
                 <option *ngFor="let type of paymentTypes" [value]="type">{{ type }}</option>
               </select>
               <span *ngIf="payment.paymentTitle === globalSupplyLabel" class="ml-2 text-xs text-gray-600">Saldo: {{ totalSupplyBalance | currency }}</span>
