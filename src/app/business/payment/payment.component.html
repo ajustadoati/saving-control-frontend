@@ -76,7 +76,7 @@
         · Semanas pendientes: {{ administrative!.pendingWeeks }}
         · De semanas anteriores: {{ administrative!.overdue | currency }}</p>
       <p class="mt-1 text-xs text-gray-600">Cuota de $1 por miércoles desde {{ administrative!.startDate | date:'dd/MM/yyyy' }}.
-        Consulta al {{ administrative!.asOf | date:'dd/MM/yyyy' }}. Sin pagos anticipados.</p>
+        Consulta al {{ administrative!.asOf | date:'dd/MM/yyyy' }}. Saldo calculado hasta la fecha seleccionada.</p>
       <details class="mt-2">
         <summary class="cursor-pointer text-sm font-semibold">Ver semanas</summary>
         <div class="overflow-x-auto mt-2">

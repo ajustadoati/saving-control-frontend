@@ -338,7 +338,7 @@ export default class PaymentComponent {
         !Number.isFinite(line.amount) || line.amount <= 0 || line.amount > this.administrative!.outstanding
         || Math.abs(line.amount * 100 - Math.round(line.amount * 100)) > 1e-7))) {
       Swal.fire({ icon: 'warning', title: 'Revisa Administrativo',
-        text: 'Usa una sola línea con un monto positivo que no supere la deuda, sin anticipos.' });
+        text: 'Usa una sola línea con un monto positivo que no supere la deuda hasta la fecha seleccionada.' });
       return;
     }
     const supplyLines = this.defaultPayments.filter(line => line.paymentTitle === GLOBAL_SUPPLY_LABEL);
