@@ -172,6 +172,17 @@ export default class LoanComponent implements OnInit{
   }
 
   // Crear préstamo
+  onLoanTypeChange(): void {
+    const type = Number(this.loanForm.value.loanTypeId);
+    if (type === 1 || type === 2) {
+      this.loanForm.patchValue({ interestRate: type === 1 ? 0.5 : 1 });
+    }
+  }
+
+  get usesWeeklyLoanPolicy(): boolean {
+    return [1, 2].includes(Number(this.loanForm.value.loanTypeId));
+  }
+
   submitLoan() {
     if (this.loanForm.valid) {
       const loanData = this.loanForm.value;

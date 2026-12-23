@@ -97,16 +97,21 @@
 
           <div>
             <label for="loanTypeId" class="block font-medium">Tipo de Préstamo</label>
-            <select id="loanTypeId" formControlName="loanTypeId" class="border p-2 w-full rounded">
+            <select id="loanTypeId" formControlName="loanTypeId" (change)="onLoanTypeChange()" class="border p-2 w-full rounded">
               <option *ngFor="let type of loanTypes" [value]="type.loanTypeId">{{ type.loanTypeName }}</option>
             </select>
           </div>
           <div>
-            <label for="interestRate" class="block font-medium">Tasa de Interés (%)</label>
+            <label for="interestRate" class="block font-medium">{{ usesWeeklyLoanPolicy ? 'Interés semanal (%)' : 'Tasa de Interés (%)' }}</label>
+            <p *ngIf="usesWeeklyLoanPolicy" class="text-xs text-gray-600">
+              P1: capital mínimo 2% e interés 0,5%. P2: capital mínimo 4% e interés 1%.
+              Las cuotas se calculan sobre el saldo por tipo en Pagos, desde el 23/12/2026.
+            </p>
             <input
               type="number"
               id="interestRate"
               formControlName="interestRate"
+              [readonly]="usesWeeklyLoanPolicy"
               class="border p-2 w-full rounded"
             />
           </div>

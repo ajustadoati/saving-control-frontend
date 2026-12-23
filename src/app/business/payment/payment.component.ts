@@ -21,6 +21,9 @@ import { Supplies } from '../interfaces/supplies';
 import { GLOBAL_SUPPLY_LABEL, SPECIAL_PAYMENT_LABELS, isSupplyPaymentName, mergePaymentOptions } from '../core/constants/payment-catalog';
 import { LubricantService } from '../core/services/lubricant.service';
 import { AdministrativeService } from '../core/services/administrative.service';
+import { LoanWeeklyService } from '../core/services/loan-weekly.service';
+import { LoanWeeklySummary } from '../interfaces/loan-weekly-summary';
+import { synchronizeWeeklyLoans, weeklyLoanKind } from './loan-weekly-lines';
 import { AdministrativeSummary } from '../interfaces/administrative-summary';
 import { isAdministrative, synchronizeAdministrative } from './administrative-lines';
 import { LubricantOrder } from '../interfaces/lubricant-order';
@@ -74,7 +77,13 @@ export default class PaymentComponent {
     private userBalance: UserBalanceService,
     private lubricantService: LubricantService,
     private administrativeService: AdministrativeService,
+    private loanWeeklyService: LoanWeeklyService,
   ) {}
+
+  loanWeekly: LoanWeeklySummary | null = null;
+  loanWeeklyError = '';
+  isLoadingWeeklyLoans = false;
+  private weeklyLoanRequest = 0;
 
   administrative: AdministrativeSummary | null = null;
   administrativeError = '';
@@ -126,13 +135,20 @@ export default class PaymentComponent {
       ...this.catalogPaymentTypes,
       ...this.configuredPaymentLines.map(line => line.paymentTitle),
       ...(!this.hasLegacySupplyDefault && this.totalSupplyBalance > 0 ? [GLOBAL_SUPPLY_LABEL] : []),
-    ]).filter(name => !this.administrative?.tracked || !isAdministrative(name) || this.administrative.outstanding > 0);
+    ]).filter(name => !this.administrative?.tracked || !isAdministrative(name) || this.administrative.outstanding > 0)
+      .filter(name => {
+        const kind = weeklyLoanKind(name);
+        if (!kind || !this.loanWeekly?.enabled) return true;
+        const account = this.loanWeekly.accounts.find(a => a.typeId === kind.typeId);
+        return !!account && (kind.principal ? account.balance > 0 : account.interestSuggested > 0);
+      });
   }
 
   get canSavePayments(): boolean {
     return !this.isSaving && !this.isLoadingFinancedSupplies && !this.isLoadingDefaultPayments
       && !this.hasLegacySupplyDefault && !this.financedSupplyError && !this.defaultPaymentsError
-      && !this.isLoadingAdministrative && !this.administrativeError;
+      && !this.isLoadingAdministrative && !this.administrativeError
+      && !this.isLoadingWeeklyLoans && !this.loanWeeklyError;
   }
   location = 'US';
   frequency = 'daily';
@@ -174,6 +190,10 @@ export default class PaymentComponent {
   }
 
   resetData(): void {
+    this.weeklyLoanRequest++;
+    this.loanWeekly = null;
+    this.loanWeeklyError = '';
+    this.isLoadingWeeklyLoans = false;
     this.administrativeRequest++;
     this.administrative = null;
     this.administrativeError = '';
@@ -333,6 +353,21 @@ export default class PaymentComponent {
 
   registerPayments(): void {
     if (!this.canSavePayments || !this.validateOtherReasons()) return;
+    if (this.loanWeekly?.enabled) {
+      for (const account of this.loanWeekly.accounts) {
+        const lines = this.defaultPayments.filter(p => weeklyLoanKind(p.paymentTitle)?.typeId === account.typeId);
+        const principal = lines.filter(p => weeklyLoanKind(p.paymentTitle)?.principal);
+        const interest = lines.filter(p => !weeklyLoanKind(p.paymentTitle)?.principal);
+        if (principal.length > 1 || interest.length > 1 || lines.some(p => !Number.isFinite(p.amount)
+            || p.amount <= 0 || Math.abs(p.amount * 100 - Math.round(p.amount * 100)) > 1e-7)
+            || principal.some(p => p.amount < account.principalMinimum || p.amount > account.balance)
+            || interest.some(p => p.amount > account.interestSuggested)) {
+          Swal.fire({ icon: 'warning', title: 'Revisa las cuotas de préstamos',
+            text: 'Usa una línea por concepto. El capital debe alcanzar el mínimo y el interés no superar el cobro calculado.' });
+          return;
+        }
+      }
+    }
     const adminLines = this.defaultPayments.filter(line => isAdministrative(line.paymentTitle));
     if (this.administrative?.tracked && (adminLines.length > 1 || adminLines.some(line =>
         !Number.isFinite(line.amount) || line.amount <= 0 || line.amount > this.administrative!.outstanding
@@ -388,6 +423,7 @@ export default class PaymentComponent {
               this.showButtomPrint = true;
               this.loadBalance(false);
               this.loadAdministrative(false);
+              this.loadWeeklyLoans(false);
               Swal.fire({
                 icon: 'success',
                 title: '¡Pago registrado!',
@@ -426,6 +462,10 @@ export default class PaymentComponent {
   }
 
   private handleAssociateFound(data: any) {
+    this.weeklyLoanRequest++;
+    this.loanWeekly = null;
+    this.loanWeeklyError = '';
+    this.isLoadingWeeklyLoans = false;
     this.administrativeRequest++;
     this.administrative = null;
     this.administrativeError = '';
@@ -476,6 +516,7 @@ export default class PaymentComponent {
 
     this.loadBalance(true);
     this.loadAdministrative();
+    this.loadWeeklyLoans();
   }
 
   private isNumericQuery(value: string): boolean {
@@ -716,6 +757,7 @@ export default class PaymentComponent {
       this.defaultPayments = [this.createPaymentLine('', 0)];
     }
     this.defaultPayments = synchronizeAdministrative(this.defaultPayments, this.administrative);
+    this.defaultPayments = synchronizeWeeklyLoans(this.defaultPayments, this.loanWeekly, this.configuredPaymentLines);
     this.syncGlobalSupplyLine();
   }
 
@@ -746,6 +788,7 @@ export default class PaymentComponent {
   onPaymentDateChange(): void {
     this.syncGlobalSupplyLine();
     this.loadAdministrative();
+    this.loadWeeklyLoans();
   }
 
   loadAdministrative(rebuild = true): void {
@@ -771,6 +814,29 @@ export default class PaymentComponent {
     });
   }
 
+  loadWeeklyLoans(rebuild = true): void {
+    const userId = this.associateData.id;
+    const request = ++this.weeklyLoanRequest;
+    this.isLoadingWeeklyLoans = true;
+    this.loanWeeklyError = '';
+    this.loanWeeklyService.summary(userId, this.paymentDate).subscribe({
+      next: summary => {
+        if (request !== this.weeklyLoanRequest || !this.associateFound || userId !== this.associateData.id) return;
+        this.loanWeekly = summary;
+        this.isLoadingWeeklyLoans = false;
+        if (rebuild && !this.isLoadingDefaultPayments) {
+          this.defaultPayments = synchronizeWeeklyLoans(this.defaultPayments, summary, this.configuredPaymentLines);
+          this.recalculateTotals();
+        }
+      },
+      error: () => {
+        if (request !== this.weeklyLoanRequest || userId !== this.associateData.id) return;
+        this.isLoadingWeeklyLoans = false;
+        this.loanWeeklyError = 'No se pudo consultar el control semanal de préstamos. Vuelve a buscar al socio antes de guardar.';
+      },
+    });
+  }
+
   syncGlobalSupplyLine(): void {
     const lines = this.defaultPayments.filter(line => !line.automaticSupplyLine);
     const suggested = summarizeSupplyDebt(this.supplies, this.financedSupplyOrders, this.paymentDate).suggestedAmount;
@@ -784,6 +850,11 @@ export default class PaymentComponent {
   }
 
   onPaymentTypeChange(line: PaymentLine): void {
+    const kind = weeklyLoanKind(line.paymentTitle);
+    if (kind && this.loanWeekly?.enabled) {
+      const account = this.loanWeekly.accounts.find(a => a.typeId === kind.typeId);
+      if (account) line.amount = kind.principal ? account.principalMinimum : account.interestSuggested;
+    }
     if (line.paymentTitle === GLOBAL_SUPPLY_LABEL && !(line.amount > 0)) {
       line.amount = summarizeSupplyDebt(this.supplies, this.financedSupplyOrders, this.paymentDate).suggestedAmount;
     }
