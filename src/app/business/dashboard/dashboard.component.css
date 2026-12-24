@@ -1,0 +1,5 @@
+.loan-balance-link { color: inherit; font: inherit; text-align: right; border-radius: 6px; }
+.loan-balance-link:hover { color: #2563eb; }
+.loan-balance-link:focus-visible { outline: 3px solid #93c5fd; outline-offset: 4px; }
+.loan-balance-link:disabled { cursor: wait; }
+.loan-card-hint { display: block; color: #2563eb; font-size: 12px; font-weight: 500; line-height: 1.5; margin-top: 3px; }

@@ -9,6 +9,8 @@ import { DistributionService } from '../core/services/distribution.service';
 import { LoanService } from '../core/services/loan.service';
 import { DistributionInterestStatus } from '../interfaces/distribution-interest-status';
 import { Loan } from '../interfaces/loan';
+import { ActiveLoansModalComponent } from './active-loans-modal.component';
+import { LoanCategory, normalizeLoanCategory } from './active-loans';
 import { WeeklySummaryResponse } from '../interfaces/weeklySummaryResponse';
 import { InterestReportComponent } from '../report/interest-report/interest-report.component';
 import Swal from 'sweetalert2';
@@ -17,7 +19,7 @@ import { LogicBalance, LogicBalanceService } from '../core/services/logic-balanc
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule, InterestReportComponent],
+  imports: [CommonModule, FormsModule, InterestReportComponent, ActiveLoansModalComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css'
 })
@@ -40,6 +42,10 @@ export default class DashboardComponent implements OnInit {
   loanBalanceP1: number = 0;
   loanBalanceP2: number = 0;
   loanBalanceExternal: number = 0;
+  loansSnapshot: Loan[] = [];
+  selectedLoanCategory: LoanCategory | null = null;
+  isLoadingLoanBalances = false;
+  loanBalancesError = '';
   weeklySummary?: WeeklySummaryResponse;
   weeklySummaryDate: string = '';
   selectedDate: string = '';
@@ -143,10 +149,13 @@ export default class DashboardComponent implements OnInit {
   }
 
   loadLoanBalances() {
+    this.isLoadingLoanBalances = true;
+    this.loanBalancesError = '';
     this.loanService.getLoansAssets().subscribe({
       next: (loans: Loan[]) => {
+        this.loansSnapshot = [...loans];
         const balances = loans.reduce((acc, loan) => {
-          const key = this.normalizeLoanType(loan.loanTypeName || '');
+          const key = normalizeLoanCategory(loan.loanTypeName || '');
           if (!key) {
             return acc;
           }
@@ -158,14 +167,28 @@ export default class DashboardComponent implements OnInit {
         this.loanBalanceP1 = balances.P1;
         this.loanBalanceP2 = balances.P2;
         this.loanBalanceExternal = balances.EXT;
+        this.isLoadingLoanBalances = false;
       },
       error: (error) => {
         console.error('Error al obtener saldos de préstamos:', error);
         this.loanBalanceP1 = 0;
         this.loanBalanceP2 = 0;
         this.loanBalanceExternal = 0;
+        this.loansSnapshot = [];
+        this.isLoadingLoanBalances = false;
+        this.loanBalancesError = 'No se pudieron consultar los préstamos. Reintenta para ver los saldos y el listado.';
       }
     });
+  }
+
+  openActiveLoans(category: LoanCategory): void {
+    if (!this.isLoadingLoanBalances && !this.loanBalancesError) this.selectedLoanCategory = category;
+  }
+
+  get selectedLoanBalance(): number {
+    if (this.selectedLoanCategory === 'P1') return this.loanBalanceP1;
+    if (this.selectedLoanCategory === 'P2') return this.loanBalanceP2;
+    return this.loanBalanceExternal;
   }
 
   loadLatestWednesdaySummary() {
@@ -274,14 +297,6 @@ export default class DashboardComponent implements OnInit {
         this.isLoadingDistributionStatus = false;
       }
     });
-  }
-
-  private normalizeLoanType(loanTypeName: string): 'P1' | 'P2' | 'EXT' | '' {
-    const name = loanTypeName.trim().toLowerCase();
-    if (name === 'préstamos1' || name === 'prestamos1') return 'P1';
-    if (name === 'préstamos2' || name === 'prestamos2') return 'P2';
-    if (name === 'externos') return 'EXT';
-    return '';
   }
 
   private formatDate(date?: string): string {

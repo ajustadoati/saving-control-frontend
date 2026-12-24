@@ -8,4 +8,6 @@ export interface Loan {
   startDate: string;
   endDate: string;
   loanTypeName: string;
+  numberId?: string;
+  associateName?: string;
 }

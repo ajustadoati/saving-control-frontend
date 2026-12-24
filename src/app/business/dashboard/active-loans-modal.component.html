@@ -1,0 +1,53 @@
+<div class="loan-overlay" (click)="closed.emit()">
+  <section class="loan-dialog" role="dialog" aria-modal="true" aria-labelledby="active-loans-title"
+    aria-describedby="active-loans-description" cdkTrapFocus [cdkTrapFocusAutoCapture]="true"
+    (click)="$event.stopPropagation()">
+    <header class="loan-dialog__header">
+      <div>
+        <p class="loan-eyebrow">Consulta de saldos</p>
+        <h2 id="active-loans-title">{{ title }} · Préstamos activos</h2>
+        <p id="active-loans-description">Solo préstamos con saldo pendiente. Consulta de solo lectura.</p>
+      </div>
+      <button type="button" class="loan-close" aria-label="Cerrar listado de préstamos" (click)="closed.emit()">×</button>
+    </header>
+    <div class="loan-toolbar">
+      <label for="active-loan-search">Buscar socio por nombre o cédula</label>
+      <div class="loan-search">
+        <input id="active-loan-search" type="search" cdkFocusInitial [(ngModel)]="query" (ngModelChange)="filter()"
+          placeholder="Nombre o cédula" autocomplete="off">
+        <button *ngIf="query" type="button" (click)="query = ''; filter()">Limpiar</button>
+      </div>
+      <p role="status" aria-live="polite">{{ groups.length }} {{ groups.length === 1 ? 'socio' : 'socios' }} · {{ loanCount }} {{ loanCount === 1 ? 'préstamo' : 'préstamos' }}</p>
+    </div>
+    <p *ngIf="groups.length" class="loan-mobile-hint">Desliza la tabla para ver todas las columnas.</p>
+    <div class="loan-dialog__body">
+      <table *ngIf="groups.length; else noLoans" class="loan-table">
+        <caption class="sr-only">Detalle de préstamos pendientes de {{ title }}, agrupados por socio</caption>
+        <thead><tr><th scope="col">Préstamo</th><th scope="col">Fecha</th><th scope="col" class="money">Monto original</th><th scope="col" class="money">Saldo pendiente</th></tr></thead>
+        <tbody *ngFor="let group of groups">
+          <tr class="loan-group"><th scope="rowgroup" colspan="4">
+            <div class="loan-group__content">
+              <span>{{ group.name }} <small>Cédula: {{ group.numberId || 'No disponible' }}</small></span>
+              <span class="money">Subtotal: {{ group.balanceCents / 100 | number:'1.2-2' }}</span>
+            </div>
+          </th></tr>
+          <tr *ngFor="let loan of group.loans">
+            <td>#{{ loan.loanId }}</td>
+            <td>{{ loan.startDate ? (loan.startDate | date:'dd/MM/yyyy':'UTC') : '—' }}</td>
+            <td class="money">{{ loan.loanAmount | number:'1.2-2' }}</td>
+            <td class="money">{{ loan.loanBalance | number:'1.2-2' }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <ng-template #noLoans><p class="loan-empty">{{ query.trim() ? 'No hay préstamos activos para esa búsqueda.' : 'No hay préstamos pendientes de este tipo.' }}</p></ng-template>
+    </div>
+    <footer class="loan-dialog__footer">
+      <div>
+        <p *ngIf="query.trim()">Subtotal filtrado: <strong>{{ filteredBalance | number:'1.2-2' }}</strong></p>
+        <p>Total {{ title }}: <strong>{{ totalBalance | number:'1.2-2' }}</strong></p>
+        <small>Corresponde al saldo de la tarjeta al cargar el dashboard.</small>
+      </div>
+      <button type="button" class="loan-done" (click)="closed.emit()">Cerrar</button>
+    </footer>
+  </section>
+</div>

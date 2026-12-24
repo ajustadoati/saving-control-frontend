@@ -9,7 +9,9 @@
       </div>
       <div class="p-4 text-right">
         <p class="block antialiased font-sans text-sm leading-normal font-normal text-blue-gray-600">Préstamos 1</p>
-        <h4 class="block antialiased tracking-normal font-sans text-2xl font-semibold leading-snug text-blue-gray-900">{{ loanBalanceP1 | number:'1.2-2' }}</h4>
+        <h4 class="block antialiased tracking-normal font-sans text-2xl font-semibold leading-snug text-blue-gray-900"><button type="button" class="loan-balance-link" (click)="openActiveLoans('P1')"
+          [disabled]="isLoadingLoanBalances || !!loanBalancesError" aria-label="Ver préstamos activos de Préstamos 1"
+          aria-haspopup="dialog">{{ loanBalanceP1 | number:'1.2-2' }}<span class="loan-card-hint">Ver préstamos activos</span></button></h4>
       </div>
     
       <div class="border-t border-blue-gray-50 p-4">
@@ -26,7 +28,9 @@
       </div>
       <div class="p-4 text-right">
         <p class="block antialiased font-sans text-sm leading-normal font-normal text-blue-gray-600">Préstamos 2</p>
-        <h4 class="block antialiased tracking-normal font-sans text-2xl font-semibold leading-snug text-blue-gray-900">{{ loanBalanceP2 | number:'1.2-2' }}</h4>
+        <h4 class="block antialiased tracking-normal font-sans text-2xl font-semibold leading-snug text-blue-gray-900"><button type="button" class="loan-balance-link" (click)="openActiveLoans('P2')"
+          [disabled]="isLoadingLoanBalances || !!loanBalancesError" aria-label="Ver préstamos activos de Préstamos 2"
+          aria-haspopup="dialog">{{ loanBalanceP2 | number:'1.2-2' }}<span class="loan-card-hint">Ver préstamos activos</span></button></h4>
       </div>
       <div class="border-t border-blue-gray-50 p-4">
         <p class="block antialiased font-sans text-base leading-relaxed font-normal text-blue-gray-600">
@@ -43,7 +47,9 @@
       </div>
       <div class="p-4 text-right">
         <p class="block antialiased font-sans text-sm leading-normal font-normal text-blue-gray-600">Externos</p>
-        <h4 class="block antialiased tracking-normal font-sans text-2xl font-semibold leading-snug text-blue-gray-900">{{ loanBalanceExternal | number:'1.2-2' }}</h4>
+        <h4 class="block antialiased tracking-normal font-sans text-2xl font-semibold leading-snug text-blue-gray-900"><button type="button" class="loan-balance-link" (click)="openActiveLoans('EXT')"
+          [disabled]="isLoadingLoanBalances || !!loanBalancesError" aria-label="Ver préstamos activos de Externos"
+          aria-haspopup="dialog">{{ loanBalanceExternal | number:'1.2-2' }}<span class="loan-card-hint">Ver préstamos activos</span></button></h4>
       </div>
       <div class="border-t border-blue-gray-50 p-4">
         <p class="block antialiased font-sans text-base leading-relaxed font-normal text-blue-gray-600">
@@ -69,6 +75,10 @@
       </div>
     </div>
   </div>
+
+  <p *ngIf="loanBalancesError" role="alert" class="mb-4 text-sm text-red-600">
+    {{ loanBalancesError }} <button type="button" class="underline" (click)="loadLoanBalances()">Reintentar</button>
+  </p>
 
   <div class="mb-8 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
     <div class="flex min-w-0 flex-wrap items-center gap-4 rounded-xl bg-white p-4 text-gray-700 shadow-md">
@@ -282,3 +292,7 @@
     </form>
   </section>
 </div>
+
+  <app-active-loans-modal *ngIf="selectedLoanCategory as category"
+    [loans]="loansSnapshot" [category]="category" [totalBalance]="selectedLoanBalance"
+    (closed)="selectedLoanCategory = null"></app-active-loans-modal>
